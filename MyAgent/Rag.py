@@ -3,10 +3,17 @@ from langchain_ollama import OllamaEmbeddings
 from langchain_core.documents import Document
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from pathlib import Path
 
 
 class Rag:
-    def __init__(self, model: str, base_url: str, api_key: str | None = None) -> None:
+    def __init__(
+        self,
+        model: str,
+        base_url: str,
+        api_key: str | None = None,
+        storage_dir: str = "./agent_data"
+    ) -> None:
         self.embeddings: OllamaEmbeddings = OllamaEmbeddings(model=model, base_url=base_url,
                                                              num_ctx=2048,
                                                              client_kwargs={"headers": {"Authorization": f"Bearer {api_key}"}})
@@ -14,7 +21,17 @@ class Rag:
         self.vectorstore: Chroma = Chroma(
             collection_name="knowledge",
             embedding_function=self.embeddings,
-            persist_directory="database"
+            persist_directory=str(
+                Path(storage_dir) / "knowledge"
+            )
+        )
+
+        self.memory_store: Chroma = Chroma(
+            collection_name="memory",
+            embedding_function=self.embeddings,
+            persist_directory=str(
+                Path(storage_dir) / "knowledge"
+            )
         )
 
         self.splitter: RecursiveCharacterTextSplitter = RecursiveCharacterTextSplitter(
@@ -22,33 +39,45 @@ class Rag:
             chunk_overlap=200
         )
 
-    def add_texts(self, texts: list[str]) -> None:
-        self.vectorstore.add_documents([
-            Document(page_content=text) for text in texts
-        ])
-
-    def add_messages(self, messages: list[BaseMessage]) -> None:
-        self.vectorstore.add_documents([
-            Document(page_content=message.content,
-                     metadata={"type": message.type}) for message in messages
-        ])
-
     def search_texts(self, query: str) -> list[Document]:
         return self.vectorstore.similarity_search(
             query=query,
             k=5
         )
 
-    def reset(self) -> None:
+    def add_memories(self, memories: list[str]) -> None:
+        if memories:
+            self.memory_store.add_documents([
+                Document(page_content=memory)
+                for memory in memories
+            ])
+
+    def search_memories(self, query: str) -> list[Document]:
+        return self.memory_store.similarity_search(
+            query=query,
+            k=5
+        )
+
+    def reset_memories(self) -> None:
+        self.memory_store.reset_collection()
+
+    def replace_documents(self, documents: list[dict[str, str]]) -> int:
+
+        chunks: list[Document] = []
+
+        for document in documents:
+            result = self.splitter.create_documents(
+                texts=[document["text"]],
+                metadatas=[{
+                    "source": document["source"]
+                }]
+            )
+
+            chunks.extend(result)
+
         self.vectorstore.reset_collection()
 
-    def store_question(self, human: HumanMessage, ai: AIMessage) -> None:
-        memory: str = f"User: {human.text}\nAssistant: {ai.text}"
-        self.add_texts([memory])
+        if chunks:
+            self.vectorstore.add_documents(chunks)
 
-    def absorb_document(self, file: str) -> None:
-        with open(file, "r", encoding="UTF-8") as file:
-            text: str = file.read()
-
-        documents: list[Document] = self.splitter.create_documents([text])
-        self.vectorstore.add_documents(documents)
+        return len(documents)

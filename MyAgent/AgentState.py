@@ -7,10 +7,11 @@ from langchain_core.messages import HumanMessage, BaseMessage
 
 class AgentState(TypedDict):
     response: Annotated[list[BaseMessage], add_messages]
-    internal: list[BaseMessage]
+    internal: Annotated[list[BaseMessage], add_messages]
     classification: str
     prompt: str
     final_answer: str
+    system_prompt: BaseMessage
 
 
 def get_response_json(state: AgentState) -> HumanMessage:

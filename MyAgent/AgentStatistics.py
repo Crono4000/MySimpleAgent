@@ -8,13 +8,13 @@ class AgentStatistics:
     output_tokens: int = 0
     decision_input_tokens: int = 0
     decision_output_tokens: int = 0
-
     path: list[str] = []
     time: float = 0
     speed: float = 0
     start_time: float = perf_counter()
-    tool_calls: list[str]
+    tool_calls: list[str] = []
     debug_object: Any = None
+
 
     def reset(self):
         self.input_tokens: int = 0
