@@ -10,4 +10,5 @@ langgraph-cli[inmem]
 langgraph-checkpoint-sqlite
 python-dotenv
 sentence-transformers
+langchain-chroma
 chromadb

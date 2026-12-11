@@ -8,12 +8,6 @@ from langgraph.graph import StateGraph, START, END
 import os
 import dotenv
 import sys
-from typing import TypedDict
-
-class State(TypedDict):
-    mensages: list[str]
-    question: str
-    answer: int
 
 dotenv.load_dotenv()
 
@@ -25,8 +19,8 @@ system_prompt: str = "You are my assistent helper. You can only talk in english,
 
 history = [SystemMessage(system_prompt)]
 
-llm = ChatOllama(model=model, base_url=base_url, client_kwargs={"headers": {"Authorization": f"Bearer {api_key}"}}, temperature=2, repeat_penalty=1.5)
-#llm = ChatOllama(model=model, base_url=base_url, temperature=0.7)
+#llm = ChatOllama(model=model, base_url=base_url, client_kwargs={"headers": {"Authorization": f"Bearer {api_key}"}}, temperature=2, repeat_penalty=1.5)
+llm = ChatOllama(model=model, base_url=base_url, temperature=0.7)
 
 def get_power_result(base: int, exponent: int) -> int:
     """
@@ -36,7 +30,6 @@ def get_power_result(base: int, exponent: int) -> int:
         base: a integer representing the base.
         exponent: a integer representing the exponent.
     """
-    print("power teste")
     return base**exponent
 
 def search(topic: str):
@@ -64,7 +57,6 @@ if __name__ == "__main__":
 
             response: AIMessage = get_llm_response(history)
             print(f"response: {response.content}")
-            print(f"tools calls: {response.tool_calls}")
             history.append(response)
     except KeyboardInterrupt:
         print("Interrupted")
