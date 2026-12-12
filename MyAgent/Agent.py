@@ -95,6 +95,10 @@ class Agent:
             f"Content: {doc.page_content}"
             for doc in self.rag.search_texts(prompt)
         )
+        memories = "\n\n".join(
+            doc.page_content
+            for doc in self.rag.search_memories(prompt)
+        )
 
         system = SystemMessage(
             content=f"""
@@ -115,6 +119,9 @@ class Agent:
             <knowledge>
             {context}
             </knowledge>
+            <user_memories>
+            {memories}
+            </user_memories>
             """
         )
 
@@ -157,23 +164,41 @@ class Agent:
         result.add_node("tools", self.tools_node)
         result.add_node("validation", lambda state: {})
         result.add_node("fallback", self.fallback_node)
+        result.add_node("memory_decision", lambda state: {})
+        result.add_node("memory_extraction", self.memory_extraction_node)
 
         result.add_edge(START, "llm")
         result.add_edge("tools", "llm")
 
-        result.add_conditional_edges("llm", lambda state: tools_condition(state, messages_key="internal"), {
-            "tools": "tools",
-            END: "validation"
-        })
+        result.add_conditional_edges(
+            "llm",
+            lambda state: tools_condition(state, messages_key="internal"),
+            {
+                "tools": "tools",
+                END: "validation"
+            }
+        )
 
-        result.add_conditional_edges("validation",
+        result.add_conditional_edges(
+            "validation",
             self.validate_response,
             {
-                "valid": END,
+                "valid": "memory_decision",
                 "fallback": "fallback"
-            })
+            }
+        )
 
-        result.add_edge("fallback", END)
+        result.add_conditional_edges(
+            "memory_decision",
+            self.memory_router,
+            {
+                "memory_extraction": "memory_extraction",
+                END: END
+            }
+        )
+
+        result.add_edge("memory_extraction", END)
+        result.add_edge("fallback", "memory_decision")
 
         return result.compile(checkpointer=self.memory)
 
@@ -299,6 +324,36 @@ class Agent:
 
         return "valid"
 
+    def memory_router(self, state: AgentState) -> str:
+        self.stats.add_path("memory_decision")
+
+        instructions: str = """
+            Determine whether the user message contains
+            relevant and durable personal information
+            worth storing in persistent memory.
+        """
+
+        options: dict[str, str] = {
+            "STORE": """
+                Contains relevant personal facts, preferences,
+                interests, goals or corrections to existing memories.
+            """,
+            "IGNORE": """
+                Contains general knowledge questions, temporary
+                information or no relevant personal information.
+            """
+        }
+
+        decision: str = self.classifier.choose(
+            instructions=instructions,
+            state=state["prompt"],
+            options=options
+        )
+
+        if decision == "STORE":
+            return "memory_extraction"
+        return END
+
     def memory_extraction_node(self, state: AgentState) -> dict[str, Any]:
         self.stats.add_path("memory_extraction")
 
@@ -349,9 +404,8 @@ class Agent:
         memories = json.loads(response.text)
 
         if not isinstance(memories, list) or not all(
-            isinstance(memory, str) for memory in memories
-        ):
-            raise ValueError("Invalid memory extraction output.")
+            isinstance(memory, str) for memory in memories):
+            return {}
 
         memories = [
             memory.strip()

@@ -12,7 +12,7 @@ class DecisionModel:
         self.base_url = base_url
         self.api_key = api_key
 
-    def choose(self, instructions: str, state: AgentState, options: dict) -> dict:
+    def choose(self, instructions: str, state: str, options: dict) -> dict:
         response = requests.post(
             self.base_url + "/v1/systemone",
             headers={
@@ -25,7 +25,7 @@ class DecisionModel:
                 "questions": {
                     "route": {
                         "type": "choice",
-                        "instructions": "Select the appropriate action.",
+                        "instructions": instructions,
                         "criteria": options
                     }
                 }
